@@ -8,7 +8,7 @@ use File::Temp qw(tempfile tempdir);
 use IPC::Run qw(run);
 
 # Run ged2site in a directory of our own.  ged2site removes and recreates
-#	static-site/ and dynamic-site/data in the current directory, so running in
+#	static-site/ and dynamic-site/databases in the current directory, so running in
 #	the repo would destroy a real generated site, and with HARNESS_OPTIONS=j<n>
 #	the tests would destroy each other's output
 my $ged2site = "$FindBin::Bin/../ged2site";
@@ -40,6 +40,6 @@ run \@cmd, '>', \$output;
 ok(-d 'static-site', 'Static site directory exists');
 ok(-d 'dynamic-site', 'Dynamic site directory exists');
 ok(-f 'static-site/index.html', 'Static site index.html exists');
-ok(-f 'dynamic-site/data/people.csv', 'Dynamic site people.csv exists');
+ok(-f 'dynamic-site/databases/people.csv', 'Dynamic site people.csv exists');
 
 unlink $filename;

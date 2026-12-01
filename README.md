@@ -31,7 +31,7 @@ Typical usage:
 
 You will then have two sites created in sub-directories
 - static-site is static HTML (no CGI),
-- dynamic-site is a [VWF](//github.com/nigelhorne/vwf) based website which uses templates to support more than one
+- dynamic-site is a [Web::VWF](https://github.com/nigelhorne/Web-VWF) based website which uses templates to support more than one
 language and present different content to mobile/web/search-engine clients.
 This allows for better SEO and a seamless experience on mobile as well as desktops
 in a multi-lingual environment.
@@ -49,7 +49,7 @@ To generate your family tree website, run the following command:
 This will create two website versions in separate folders:
 
 * static-site – A simple, no-frills HTML website that works without CGI.
-* dynamic-site – A more advanced website powered by [VWF](https://github.com/nigelhorne/vwf).
+* dynamic-site – A more advanced website powered by [Web::VWF](https://github.com/nigelhorne/Web-VWF).
 
 What’s the Difference?
 * Static Site:
@@ -156,7 +156,7 @@ If the modules do not install automatically, you have three options:
 You can also try installing dependencies with:
 
 ```
-cpan -i lazy && perl -Mlazy ged2site && perl -Mlazy dynamic-site/cgi-bin/page.cgi
+cpan -i lazy && perl -Mlazy ged2site && perl -Mlazy dynamic-site/cgi-bin/page.fcgi
 ```
 
 **Note:** This method is **untested** and may not work.
@@ -310,7 +310,7 @@ ExpiresByType text/javascript "access plus 1 day"
 
 ## Debugging and Developing
 
-Because the dynamic ged2site site uses VWF,
+Because the dynamic ged2site site uses Web::VWF,
 it is possible to run the scripts from the command
 line simulating different environments and thus test the look and feel of your
 site before you deploy. Be aware that you will also see debugging messages.
@@ -324,7 +324,7 @@ site before you deploy. Be aware that you will also see debugging messages.
 
 To see the environment of the system to help with debugging
 
-    https://localhost/cgi-bin/page.fcgi?page=meta-data
+    https://localhost/cgi-bin/page.fcgi?page=meta_data
 
 Different people use different ways to format and enter information,
 ged2site goes out of its way to support all of these,

@@ -73,5 +73,6 @@ requires 'Text::Soundex';
 requires 'Tie::Static';
 requires 'URI';
 requires 'URI::Find::Schemeless';
+requires 'Web::VWF', '0.004.3';	# The dynamic site's framework
 requires 'YAML::Any';
 requires 'autodie';

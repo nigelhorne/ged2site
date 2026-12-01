@@ -92,7 +92,7 @@ END
 close($fh);
 
 # Run ged2site in a new directory of its own, since it removes and recreates
-#	static-site/ and dynamic-site/data in the current directory
+#	static-site/ and dynamic-site/databases in the current directory
 sub ged2site
 {
 	my %args = @_;
@@ -114,7 +114,7 @@ sub people_csv
 {
 	my $dir = shift;
 
-	open(my $in, '<', "$dir/dynamic-site/data/people.csv") or return;
+	open(my $in, '<', "$dir/dynamic-site/databases/people.csv") or return;
 	my @lines = grep { length } map { s/\R$//r } <$in>;
 	close($in);
 
@@ -138,7 +138,7 @@ subtest 'a person whose page dies' => sub {
 	is_deeply($csv->{'xrefs'}, [ 'I1', 'I3' ], "people.csv doesn't have their row");
 	is_deeply($csv->{'bad'}, [], 'and every row is complete');
 
-	my $xml = do { local $/; open(my $in, '<', "$run->{dir}/dynamic-site/data/people.xml") or die; <$in> };
+	my $xml = do { local $/; open(my $in, '<', "$run->{dir}/dynamic-site/databases/people.xml") or die; <$in> };
 	is(() = $xml =~ /<person /g, 2, "people.xml doesn't have them either");
 	is(() = $xml =~ /<person /g, () = $xml =~ m{</person>}g, 'and every person element is closed');
 };

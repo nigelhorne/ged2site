@@ -44,7 +44,7 @@ sub file_open
 		-initialdir => $config->{'inputdir'}
 	);
 
-	File::Path::remove_tree('static-site', 'dynamic-site/img', 'dynamic-site/data' , { keep_root => 1 });
+	File::Path::remove_tree('static-site', 'dynamic-site/img', 'dynamic-site/databases' , { keep_root => 1 });
 
 	# FIXME: options should be optional
 	my $ec = $mw->ExecuteCommand(

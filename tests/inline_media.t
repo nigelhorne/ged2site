@@ -17,7 +17,7 @@ use IPC::Run qw(run);
 use MIME::Base64 qw(decode_base64);
 
 # Run ged2site in a directory of our own.  ged2site removes and recreates
-#	static-site/ and dynamic-site/data in the current directory, so running in
+#	static-site/ and dynamic-site/databases in the current directory, so running in
 #	the repo would destroy a real generated site, and with HARNESS_OPTIONS=j<n>
 #	the tests would destroy each other's output
 my $ged2site = "$FindBin::Bin/../ged2site";
@@ -84,7 +84,7 @@ SKIP: {
 	close $in;
 	like($html, qr{img/\Q$static\E}, 'Static page refers to the saved image');
 
-	open($in, '<', 'dynamic-site/data/people.csv') or BAIL_OUT("people.csv: $!");
+	open($in, '<', 'dynamic-site/databases/people.csv') or BAIL_OUT("people.csv: $!");
 	my ($row) = grep { /^I1!/ } <$in>;
 	close $in;
 	like($row // '', qr{img/\Q$static\E}, 'Dynamic site refers to the saved image');

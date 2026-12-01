@@ -7,6 +7,16 @@
 		<English>The Family Tree of *yourname*</English>
 		<Default>The Family Tree of *yourname*</Default>
 	</SiteTitle>
+	<!--
+		Where Web::VWF finds things.  Relative directories are taken from
+		cgi-bin/.  The pages are in display/ and the data drivers in data/.
+		The files ged2site generates, which it wipes on every run, are in
+		databases/, which is Web::VWF's default.  Don't set
+		<databases> here: Object::Configure can read this file and would
+		give the setting to Database::Join as its own "databases" argument.
+	-->
+	<display><directory>../display</directory></display>
+	<data><directory>../data</directory></data>
 	<twitter>yourtwitterhandle</twitter>
 	<contact>
 		<name>Your Name Goes Here</name>

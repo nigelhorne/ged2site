@@ -1,6 +1,6 @@
 #!/usr/bin/env perl
 
-# Tests for the dynamic site's military page, Ged2site::Display::military:
+# Tests for the dynamic site's military page, Web::VWF::Display::military:
 #
 #   Someone with more than one military record must be listed once.
 #   A record of someone who isn't in people.csv must be left out, not listed
@@ -27,10 +27,10 @@ my $root = "$FindBin::Bin/..";
 BEGIN {
 	plan(skip_all => 'The dynamic site needs modules that are not installed')
 		unless(eval {
-			unshift @INC, "$FindBin::Bin/../dynamic-site/lib";
-			require Ged2site::Display::military;
-			require Ged2site::DB::military;
-			require Ged2site::DB::people;
+			my $site = "$FindBin::Bin/../dynamic-site";
+			require "$site/display/military.pm";
+			require "$site/data/military.pm";
+			require "$site/data/people.pm";
 			1
 		});
 }
@@ -63,7 +63,7 @@ sub databases
 	write_csv($dir, 'military', [ 'entry', 'person', 'date', 'place', 'notes' ], @military) if(scalar(@military));
 
 	Database::Abstraction::init({ directory => $dir });
-	return (Ged2site::DB::military->new(), Ged2site::DB::people->new());
+	return (Web::VWF::Data::military->new(), Web::VWF::Data::people->new());
 }
 
 my @records = (
@@ -76,7 +76,7 @@ my @records = (
 );
 
 subtest '_people_with_records' => sub {
-	my $found = Ged2site::Display::military::_people_with_records(databases(@records));
+	my $found = Web::VWF::Display::military::_people_with_records(databases(@records));
 
 	is(ref($found), 'ARRAY', 'returns an arrayref');
 	is_deeply(
@@ -95,7 +95,7 @@ subtest 'no military.csv' => sub {
 	my $enoent = "$!";
 	foreach my $locale('en_US.UTF-8', 'de_DE.UTF-8', 'zh_CN.UTF-8') {
 		local $ENV{'LC_ALL'} = $locale;
-		my $found = eval { Ged2site::Display::military::_people_with_records(databases()) };
+		my $found = eval { Web::VWF::Display::military::_people_with_records(databases()) };
 		is_deeply($found, [], "$locale: no records, rather than dying") or diag($@);
 		unlike($@, qr/\Q$enoent\E/, "$locale: no OS error leaks out");
 	}
@@ -104,7 +104,7 @@ subtest 'no military.csv' => sub {
 subtest 'military.csv with no records' => sub {
 	# ged2site doesn't write this, but an empty list must not reach the query
 	my ($military, $people) = databases([ 'entry', 'person', 'date', 'place', 'notes' ]);
-	my $found = eval { Ged2site::Display::military::_people_with_records($military, $people) };
+	my $found = eval { Web::VWF::Display::military::_people_with_records($military, $people) };
 	is_deeply($found, [], 'no one is listed') or diag($@);
 };
 
@@ -115,7 +115,7 @@ subtest 'html' => sub {
 	local *Web::VWF::Display::html = sub { shift; push @given, [ @_ ]; return 'html' };
 	use warnings 'redefine';
 
-	my $display = bless({}, 'Ged2site::Display::military');
+	my $display = bless({}, 'Web::VWF::Display::military');
 
 	my ($military, $people) = databases(@records);
 	is($display->html({ military => $military, people => $people }), 'html', 'returns the HTML');
@@ -135,7 +135,7 @@ subtest 'html' => sub {
 };
 
 subtest 'templates' => sub {
-	my $default = "$root/dynamic-site/templates/default/web/Ged2site/Display/military.tmpl";
+	my $default = "$root/dynamic-site/templates/default/web/Web/VWF/Display/military.tmpl";
 	ok(-r $default, 'languages without a military template fall back to one');
 };
 

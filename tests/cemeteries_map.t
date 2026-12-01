@@ -9,7 +9,7 @@
 #   _cemetery_map() must give each location one marker, since only the top one of
 #	several markers in the same place can be clicked, and must link to the people.
 #
-#   VWF::Display's Content-Security-Policy must allow what HTML::OSM loads.
+#   Web::VWF::Display's Content-Security-Policy must allow what HTML::OSM loads.
 #	Without that the browser silently leaves the map blank, and upgrading
 #	HTML::OSM to a different version of Leaflet would do just that.
 #
@@ -23,8 +23,8 @@ use Test::More;
 BEGIN {
 	plan(skip_all => 'HTML::OSM needed') unless(eval { require HTML::OSM; 1 });
 	plan(skip_all => 'GIS::Distance needed') unless(eval { require GIS::Distance; require Geo::Location::Point; 1 });
-	plan(skip_all => 'VWF::Display needs modules that are not installed')
-		unless(eval { unshift @INC, "$FindBin::Bin/../dynamic-site/lib"; require Ged2site::Display::cemeteries; 1 });
+	plan(skip_all => 'Web::VWF::Display needs modules that are not installed')
+		unless(eval { require "$FindBin::Bin/../dynamic-site/display/cemeteries.pm"; 1 });
 }
 
 my $root = "$FindBin::Bin/..";
@@ -78,7 +78,7 @@ subtest 'cemetery_location' => sub {
 };
 
 subtest '_zoom_to_fit' => sub {
-	my $zoom = \&Ged2site::Display::cemeteries::_zoom_to_fit;
+	my $zoom = \&Web::VWF::Display::cemeteries::_zoom_to_fit;
 
 	is($zoom->([[51.3, 1.4]]), 12, 'one marker has the closest zoom');
 	cmp_ok($zoom->([[51.3, 1.4], [51.4, 1.5]]), '>', $zoom->([[51.3, 1.4], [45.5, -73.7]]),
@@ -91,7 +91,7 @@ subtest '_zoom_to_fit' => sub {
 };
 
 subtest '_cemetery_map' => sub {
-	my $map = \&Ged2site::Display::cemeteries::_cemetery_map;
+	my $map = \&Web::VWF::Display::cemeteries::_cemetery_map;
 
 	my $john = { entry => 'I1', title => 'John Smith 1850 - 1920' };
 	my $mary = { entry => 'I2', title => 'Mary Smith (n&eacute;e O&apos;Neil) 1852 - 1925' };
@@ -114,8 +114,7 @@ subtest '_cemetery_map' => sub {
 	unlike($body, qr/search-box/, 'the search box, which the CSP would block, is left out');
 
 	# Checked here since the browser would otherwise be the first to complain
-	my ($csp) = slurp("$root/dynamic-site/lib/VWF/Display.pm") =~ /"Content-Security-Policy:(.+?)\\n"/s;
-	$csp =~ s/\\\@/\@/g;
+	my $csp = Web::VWF::Display::_content_security_policy(bless({}, "Web::VWF::Display"));
 	ok(defined($csp), 'found the Content-Security-Policy');
 	my @urls = "$head$body" =~ m{(https://unpkg\.com/[^"'\s]+)}g;
 	ok(scalar(@urls), 'HTML::OSM loads files from unpkg.com');

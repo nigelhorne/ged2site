@@ -14,7 +14,7 @@ use IPC::Run qw(run);
 use Test::More;
 
 # Run ged2site in a directory of our own, since it removes and recreates
-#	static-site/ and dynamic-site/data in the current directory
+#	static-site/ and dynamic-site/databases in the current directory
 my $ged2site = "$FindBin::Bin/../ged2site";
 my $workdir = tempdir(CLEANUP => 1);
 mkdir("$workdir/dynamic-site") or BAIL_OUT("$workdir/dynamic-site: $!");
@@ -94,7 +94,7 @@ foreach my $test([ 'I1', '&Eacute;mile', '&Ouml;berg' ], [ 'I2', '&Eacute;lodie'
 }
 
 # The dynamic site's biography too
-open(my $csv, '<', 'dynamic-site/data/people.csv') or BAIL_OUT("people.csv: $!");
+open(my $csv, '<', 'dynamic-site/databases/people.csv') or BAIL_OUT("people.csv: $!");
 my $people = do { local $/; <$csv> };
 close($csv);
 unlike($people, qr/&eacute;mile|&eacute;lodie|&ouml;berg/, 'people.csv has no lowercased names');
