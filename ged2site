@@ -699,9 +699,14 @@ if($opts{'m'} || $opts{'w'}) {
 	if($logger) {
 		$topts{'logger'} = $logger;
 	}
+	# Geo::Coder::Free keeps Storable-frozen strings in its cache, while
+	# Geo::Coder::List keeps references, and their keys can be the same (e.g.
+	# 'CA'), so sharing a namespace made Storable::thaw() die on the other
+	# one's entry: "Not a scalar string"
 	$topts{'cache'} = CHI->new(
 		driver => 'File',
 		root_dir => $cachedir,
+		namespace => 'Geo::Coder::Free',
 		l1_cache => { driver => 'RawMemory', global => 1, max_size => 1024*1024 }
 	);
 	$topts{'cache_duration'} = '1 month';
