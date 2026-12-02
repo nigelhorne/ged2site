@@ -39,11 +39,15 @@ jobs:
             sudo hostname example.com
             sudo ${{ matrix.os.pkginstall }}
             yes | sudo cpan -i App::cpanminus
-            # Makefile.PL downloads large databases, and dies if a download fails
-            # (e.g. a 503 from GitHub). GITHUB_ACTION, which would make it skip
-            # them, isn't passed into the VM, and sudo would drop it anyway
-            sudo env AUTOMATED_TESTING=1 NO_NETWORK_TESTING=1 cpanm -v Geo::Coder::Free
+            # CGI::IDS is a dependency of Geo::Coder::Free whose own tests die
+            # ("Use of code point 0x8000000000000000 is not allowed"), so it must
+            # be force-installed first, as linux.yml does
             sudo cpanm -iqfn CGI::IDS Data::Throttler CGI::ACL
+            # Geo::Coder::Free's Makefile.PL downloads large databases, and dies
+            # if a download fails (e.g. a 503 from GitHub). GITHUB_ACTION, which
+            # would make it skip them, isn't passed into the VM, and sudo would
+            # drop it anyway
+            sudo env AUTOMATED_TESTING=1 NO_NETWORK_TESTING=1 cpanm -vin Geo::Coder::Free
             sudo cpanm --skip-satisfied -iqn Gedcom Moo~2.002004 Genealogy::Gedcom::Date Date::Parse Getopt::Std Geo::Coder::OSM Term::ANSIColor Lingua::EN::NameParse Lingua::EN::NameCase Lingua::EN::Numbers::Ordinate Tie::Static DateTime::Format::Natural HTML::Entities B::Lint HTTP::Cache::Transparent Image::Info URI::Find::Schemeless LWP::Simple::WithCache LWP::UserAgent::Throttled HTML::GoogleMaps::V3 Sort::Key::DateTime String::ProgressBar Text::Names::GB IPC::System::Simple autodie Memoize Lingua::EN::ABC warnings::unused File::Copy Geo::Coder::GooglePlaces Geo::Coder::List Config::Abstraction Lingua::EN::Inflect Geo::Coder::CA DBD::SQLite Locale::Object::Country FCGI Log::Log4perl CGI::Carp CGI::Info CGI::Lingua FCGI::Buffer File::HomeDir Log::WarnDie Template::Plugin::EnvHash CHI HTML::SocialMedia Statistics::LineFit File::pfopen Statistics::Lite Geo::Coder::XYZ URI~1.73 Geo::StreetAddress::US Locale::US Log::Any::Adapter::Log4perl Text::CSV::Slurp Gzip::Faster Geo::Coder::Postcodes List::Util File::Fetch~0.56 Geo::Coder::US::Census Geo::Coder::Ovi Geo::Coder::RandMcnally Geo::Parser::Text Log::Dispatch::File YAML::Any Mo Geo::Coder::Bing Geo::GeoNames POSIX HTML::TagCloud YAML::XS Text::xSV::Slurp DateTime::Format::Genealogy File::Print::Many GIS::Distance Geo::Coder::DataScienceToolkit Taint::Runtime Net::OAuth String::Compare IO::AIO XML::Dumper XML::Twig Class::Simple Geo::Coder::OpenCage Class::Simple::Cached Class::Simple::Readonly::Cached Unicode::Diacritic::Strip Date::Manip Roman Lingua::String Lingua::Conjunction Array::Iterator Array::Iterator::BiDirectional Data::Text LWP::Protocol::https XML::Hash Database::Abstraction Math::Round Mozilla::CA IPC::Run Date::Cmp Genealogy::Relationship::Name Genealogy::Obituary::Parser Geo::Address::Parser::Country Genealogy::Military::Branch Genealogy::Occupation Encode::Wide String::Random Carp::Always Timer::Simple Web::VWF
             sudo cpanm --skip-satisfied -iqn LWP::UserAgent::Cached Data::Serializer
             sudo cpanm -iqn F/FR/FRIFFIN/Geo-Coder-PlaceFinder-0.1.tar.gz
