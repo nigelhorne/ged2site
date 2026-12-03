@@ -75,6 +75,14 @@
 				overscroll-behavior: contain;	/* don't scroll the page at the end of the bio */
 			}
 
+			/* Citation numbers in a biography are superscripts, as on the people page.
+			   That style is in css/web.css, which this page doesn't load */
+			.tippy-box[data-theme~='lightgray'] .citation {
+				position: relative;
+				bottom: 0.5em;
+				font-size: 0.8em;
+			}
+
 			/* The visible window onto the tree; the tree inside is moved and scaled with a CSS transform */
 			#tree-viewport {
 				position: relative;
