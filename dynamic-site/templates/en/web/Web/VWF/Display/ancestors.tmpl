@@ -66,11 +66,68 @@
 				box-shadow: 0 0 5px rgba(0,0,0,0.2);
 			}
 
+			/* The visible window onto the tree; the tree inside is moved and scaled with a CSS transform */
+			#tree-viewport {
+				position: relative;
+				height: 75vh;
+				overflow: hidden;
+				border: 1px solid #ccc;
+				cursor: grab;
+				touch-action: none;	/* let pointer events handle touch dragging */
+				user-select: none;
+				-webkit-user-select: none;
+			}
+
+			#tree-viewport.dragging {
+				cursor: grabbing;
+			}
+
+			#tree-container {
+				position: absolute;
+				left: 0;
+				top: 0;
+				transform-origin: 0 0;
+				overflow: visible !important;	/* Treant sets overflow; the viewport does the clipping */
+			}
+
+			#tree-controls {
+				position: absolute;
+				top: 10px;
+				right: 10px;
+				z-index: 10;
+				display: flex;
+				flex-direction: column;
+				gap: 4px;
+			}
+
+			#tree-controls button {
+				width: 36px;
+				height: 36px;
+				font-size: 20px;
+				line-height: 1;
+				cursor: pointer;
+				background: #fff;
+				border: 1px solid #888;
+				border-radius: 4px;
+			}
+
+			#tree-controls button.reset {
+				font-size: 12px;
+			}
+
 		</style>
 	</head>
 	<body>
 		<h1>Ancestor Tree</h1>
-		<div id="tree-container" class="tree"></div>
+		<p>Drag the tree to move around it. Use the mouse wheel or the buttons to zoom in and out.</p>
+		<div id="tree-viewport">
+			<div id="tree-controls">
+				<button type="button" id="zoom-in" title="Zoom in">+</button>
+				<button type="button" id="zoom-out" title="Zoom out">&minus;</button>
+				<button type="button" id="zoom-reset" class="reset" title="Reset the view">1:1</button>
+			</div>
+			<div id="tree-container" class="tree"></div>
+		</div>
 
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/raphael/2.3.0/raphael.min.js"></script>
 		<script src="https://cdnjs.cloudflare.com/ajax/libs/treant-js/1.0/Treant.min.js"></script>
@@ -100,6 +157,10 @@
         },
         node: {
           HTMLclass: "nodeExample1"
+        },
+        callback: {
+          // Deferred, as the images may already be cached, so this can be called before the pan/zoom code below has run
+          onTreeLoaded: () => setTimeout(onTreeDrawn, 0)
         },
         animation: {
           nodeAnimation: "easeOutBounce",
@@ -180,21 +241,153 @@ function decodeHtmlEntities(text) {
 				}
 			}
 
+			// Pan (click and drag) and zoom (buttons) for the tree.
+			// The tree is moved with a CSS transform rather than scrollbars,
+			// so it can be dragged in any direction
+			const panZoom = (function() {
+				const viewport = document.getElementById('tree-viewport');
+				const container = document.getElementById('tree-container');
+				const MIN_SCALE = 0.1;
+				const MAX_SCALE = 3;
+				const ZOOM_STEP = 1.25;
+				const WHEEL_SPEED = 0.002;	// one notch of a typical mouse wheel (100px) zooms by about 20%
+				const DRAG_THRESHOLD = 5;	// pixels moved before a press counts as a drag rather than a click
+
+				let scale = 1, x = 0, y = 0;
+				let start = null;	// where the current press began
+				let dragged = false;
+
+				function apply() {
+					container.style.transform = 'translate(' + x + 'px, ' + y + 'px) scale(' + scale + ')';
+				}
+
+				// Treant sizes its container to the page and adds scrollbars;
+				// make it as big as the whole tree so nothing is clipped
+				function fitContainer() {
+					let width = 0, height = 0;
+					container.querySelectorAll('.node').forEach((el) => {
+						width = Math.max(width, el.offsetLeft + el.offsetWidth);
+						height = Math.max(height, el.offsetTop + el.offsetHeight);
+					});
+					// The connectors are drawn on an SVG, which has no offset* properties
+					const svg = container.querySelector('svg');
+					if(svg) {
+						width = Math.max(width, parseFloat(svg.getAttribute('width')) || 0);
+						height = Math.max(height, parseFloat(svg.getAttribute('height')) || 0);
+					}
+					container.style.width = width + 'px';
+					container.style.height = height + 'px';
+					container.style.overflow = 'visible';
+				}
+
+				// Zoom by a factor, keeping the point (px, py) in the viewport still
+				function zoomBy(factor, px, py) {
+					const newScale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor));
+					if(px === undefined) {
+						px = viewport.clientWidth / 2;
+						py = viewport.clientHeight / 2;
+					}
+					x = px - (px - x) * (newScale / scale);
+					y = py - (py - y) * (newScale / scale);
+					scale = newScale;
+					apply();
+				}
+
+				// Put an element (e.g. the home person) in the centre at the top of the viewport
+				function centreOn(el) {
+					scale = 1;
+					if(el) {
+						x = viewport.clientWidth / 2 - (el.offsetLeft + el.offsetWidth / 2);
+						y = 20 - el.offsetTop;
+					} else {
+						x = y = 0;
+					}
+					apply();
+				}
+
+				viewport.addEventListener('pointerdown', (e) => {
+					if((e.button !== 0) || e.target.closest('#tree-controls')) {
+						return;
+					}
+					start = { px: e.clientX, py: e.clientY, x: x, y: y, id: e.pointerId };
+					dragged = false;
+				});
+
+				viewport.addEventListener('pointermove', (e) => {
+					if(!start || (e.pointerId !== start.id)) {
+						return;
+					}
+					const dx = e.clientX - start.px;
+					const dy = e.clientY - start.py;
+					if(!dragged) {
+						if(Math.hypot(dx, dy) < DRAG_THRESHOLD) {
+							return;
+						}
+						// Only capture once it's a drag, so that a plain click still follows the link
+						dragged = true;
+						viewport.setPointerCapture(e.pointerId);
+						viewport.classList.add('dragging');
+					}
+					x = start.x + dx;
+					y = start.y + dy;
+					apply();
+				});
+
+				function endDrag(e) {
+					if(start && (e.pointerId === start.id)) {
+						start = null;
+						viewport.classList.remove('dragging');
+					}
+				}
+				viewport.addEventListener('pointerup', endDrag);
+				viewport.addEventListener('pointercancel', endDrag);
+
+				// Don't follow a person's link when the mouse is released at the end of a drag
+				viewport.addEventListener('click', (e) => {
+					if(dragged) {
+						e.preventDefault();
+						e.stopPropagation();
+						dragged = false;
+					}
+				}, true);
+
+				// The mouse wheel (and a trackpad pinch, which browsers send as a wheel event with ctrlKey)
+				// zooms around the pointer rather than scrolling the page
+				viewport.addEventListener('wheel', (e) => {
+					e.preventDefault();
+					// deltaMode 1 is lines and 2 is pages; turn them into pixels so every mouse zooms at a similar speed
+					const delta = e.deltaY * ((e.deltaMode === 1) ? 16 : (e.deltaMode === 2) ? viewport.clientHeight : 1);
+					const rect = viewport.getBoundingClientRect();
+					zoomBy(Math.exp(-delta * WHEEL_SPEED), e.clientX - rect.left, e.clientY - rect.top);
+				}, { passive: false });
+
+				// Stop the browser dragging the images and links themselves
+				viewport.addEventListener('dragstart', (e) => e.preventDefault());
+
+				document.getElementById('zoom-in').addEventListener('click', () => zoomBy(ZOOM_STEP));
+				document.getElementById('zoom-out').addEventListener('click', () => zoomBy(1 / ZOOM_STEP));
+				document.getElementById('zoom-reset').addEventListener('click', () => centreOn(homeNode()));
+
+				return { fitContainer: fitContainer, centreOn: centreOn };
+			})();
+
+			function homeNode() {
+				return document.getElementById('person-' + homePersonXref);
+			}
+
+			// Called by Treant once the tree is laid out, which it only does after the node images have loaded
+			function onTreeDrawn() {
+				panZoom.fitContainer();
+				panZoom.centreOn(homeNode());	// Start on the home person
+			}
+
 			// Apply the tooltip after the tree is rendered
 			document.addEventListener("DOMContentLoaded", () => {
 				setTimeout(() => {
 					// Start with the root node and recursively set tooltips
 					setTooltips(treeData);
-					scrollToMainPerson(homePersonXref);	// Centre on the home person
 				}, 500); // Wait for the nodes to be rendered
 			});
-
-			function scrollToMainPerson(mainPersonId) {
-				const el = document.getElementById("person" + mainPersonId);
-				if (el) {
-					el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-				}
-			}
 
 		</script>
 	</body>
