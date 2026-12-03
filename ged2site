@@ -59,6 +59,13 @@ use warnings;
 no lib '.';
 
 use	constant	ASSUME_NOT_LIVING => 120;
+# Used by is_alive() to guess when someone with no date of birth was born,
+#	from the dates of birth of their parents and children.  These are the
+#	extremes, not the usual ages, so that no one who may still be alive is
+#	assumed to be dead
+use	constant	MIN_PARENT_AGE => 12;	# Youngest age at which someone has a child
+use	constant	MAX_FATHER_AGE => 80;	# Oldest age at which a man fathers a child
+use	constant	MAX_MOTHER_AGE => 55;	# Oldest age at which a woman gives birth
 use	constant	CEMETERY_MAX_KM_FROM_TOWN => 50;	# Further than this from its town, a cemetery has been misidentified
 
 sub datecmp($$);
@@ -13368,12 +13375,18 @@ sub must_predate
 #                    of death from dateofdeath()                  -> dead (0)
 #                 2. A BURI record                                -> dead (0)
 #                 3. A CREM record                                -> dead (0)
-#                 If there's no date of birth:
-#                 4. A residence (RESI, census, etc.) in 1900 or earlier
-#                                                                 -> dead (0)
-#                 5. A child born in 1900 or earlier              -> dead (0)
-#                 6. A parent (the father if there's one, otherwise the
-#                    mother) born in 1900 or earlier              -> dead (0)
+#                 If there's no date of birth, the tests 4-6 work out the
+#                 latest year the person can have been born in, and the
+#                 person is dead if that's before the cut-off year, which is
+#                 ASSUME_NOT_LIVING (120) years before the current year:
+#                 4. A residence (RESI, census, etc.) before the cut-off: they
+#                    were born by then                            -> dead (0)
+#                 5. A child born before the cut-off + MIN_PARENT_AGE (12):
+#                    the person was at least 12 then              -> dead (0)
+#                 6. A father born before the cut-off - MAX_FATHER_AGE (80),
+#                    or a mother born before the cut-off - MAX_MOTHER_AGE
+#                    (55): the person was born when the parent was at most
+#                    that age                                     -> dead (0)
 #                 7. Otherwise                                    -> alive (1)
 #                 If there is a date of birth:
 #                 8. Born more than ASSUME_NOT_LIVING (120) years before the
@@ -13389,10 +13402,12 @@ sub must_predate
 # Notes:        The default is "alive": when in doubt a person is hidden, which
 #               is the safe choice for privacy.  The -l option doesn't change
 #               the answer, callers test "$opts{'l'} || !is_alive(...)".
-#               The cut-off year of 1900 in tests 4-6 is fixed, not relative
-#               to the current year, so as the years pass it becomes more
-#               cautious.  Test 6 is the loosest: someone whose father was
-#               born in 1900 could have been born in the 1940s.
+#               Tests 4-6 only use dates that give a latest year (see
+#               latest_year()), so "aft 1850" is ignored: it could be any
+#               time after 1850.  "abt" dates are used as they are, the age
+#               limits are wide enough to cover a few years' error.
+#               The cut-off moves with the current year, as test 8 does, so
+#               the same GEDCOM can give a different answer next year.
 #               print_person() dies with "BUG: ... marked as alive" if a person
 #               this calls alive has death or burial information, so any new
 #               evidence of death added there must be added here first.
@@ -13418,25 +13433,27 @@ sub is_alive
 	my $current_year = (localtime)[5] + 1900;
 
 	if(!defined($dob)) {
-		# Use residence events to infer death if no DOB is available
+		# Anyone born before this year is more than ASSUME_NOT_LIVING years
+		#	old, the same test as is made below when the date of birth is known
+		my $cutoff = $current_year - ASSUME_NOT_LIVING;
+
+		# They were born by the time of any residence, so one before the
+		#	cut-off means that they were born before it
 		foreach my $event (get_all_residences($person)) {
-			if(my $edate = $event->date()) {
-				if(my $eyear = get_year_from_date($edate)) {
-					if($eyear <= 1900) {
-						complain(person => $person, warning => "Was alive in $eyear but can't find death information");
-						return 0;
-					}
+			if(my $eyear = latest_year($event->date())) {
+				if($eyear < $cutoff) {
+					complain(person => $person, warning => "Was alive in $eyear but can't find death information");
+					return 0;
 				}
 			}
 		}
 
-		# Look at children's records for lifespan clues
-		# my @children = $person->children();
+		# They were at least MIN_PARENT_AGE when any of their children was born
 		my @children = map { $_->children() } $person->fams();
 		foreach my $child (@children) {
 			if(my $child_dob = dateofbirth($child)) {
-				if(my $cyob = get_year_from_date($child_dob)) {
-					if($cyob <= 1900) {
+				if(my $cyob = latest_year($child_dob)) {
+					if(($cyob - MIN_PARENT_AGE) < $cutoff) {
 						complain(person => $person, warning => "Assuming not alive based on child born in $child_dob");
 						return 0;
 					}
@@ -13444,17 +13461,23 @@ sub is_alive
 			}
 		}
 
-		# Look at a parent's records for further clues
-		if(my $parent = $person->father() || $person->mother()) {
-			if(my $parent_dob = dateofbirth($parent)) {
-				if(my $pyob = get_year_from_date($parent_dob)) {
-					if($pyob <= 1900) {
+		# They were born when each parent was at most MAX_FATHER_AGE or
+		#	MAX_MOTHER_AGE.  Both parents are checked, since either may be
+		#	the one with a date of birth.  scalar(), as with no parent they return
+		#	an empty list, which would leave the age in the parent's place
+		foreach my $parent ([ scalar($person->father()), MAX_FATHER_AGE ], [ scalar($person->mother()), MAX_MOTHER_AGE ]) {
+			my ($p, $max_age) = @{$parent};
+			next unless($p);
+			if(my $parent_dob = dateofbirth($p)) {
+				if(my $pyob = latest_year($parent_dob)) {
+					if(($pyob + $max_age) < $cutoff) {
 						complain(person => $person, warning => "Assuming not alive based on parent born in $parent_dob");
 						return 0;
 					}
 				}
 			}
 		}
+
 		# No evidence either way, so err on the side of privacy
 		return 1;
 	}
@@ -13488,6 +13511,30 @@ sub is_alive
 	# Born within the last ASSUME_NOT_LIVING years, or a date of birth we
 	#	can't make sense of: assume alive, again for privacy
 	return 1;
+}
+
+# Purpose:      Give the latest year that a GEDCOM date can mean, for
+#               is_alive()'s guesses about when someone was born.
+#
+# Entry:        A date string, such as "3 Mar 1850", "abt 1850", "bef 1850"
+#               or "bet 1840 and 1850", or undef.
+#
+# Exit:         The year, e.g. 1850 for all of those, or undef if there's no
+#               date or it has no latest year ("aft 1850" could be any later
+#               year, so using 1850 could make a living person look dead).
+#
+# Side Effects: None, unless get_year_from_date() complains about the date.
+#
+# Notes:        get_year_from_date() takes the last year in the string, which
+#               for "bet ... and ..." is the later one, as wanted here.
+sub latest_year
+{
+	my $date = shift;
+
+	return if((!defined($date)) || ref($date) || ($date !~ /\d/));
+	return if($date =~ /^\s*(aft|after)\b/i);
+
+	return get_year_from_date($date);
 }
 
 # Make sure that the directory an image is about to be written into exists
