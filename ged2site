@@ -15680,7 +15680,7 @@ sub individual_to_hash
 	my $hash = {
 		id    => $xref,
 		xref  => $xref,
-		name  => $person->as_string({ nee => 1 }),
+		name  => wide_to_html($person->as_string({ nee => 1 })),	# "née" is wide; the page is UTF-8, so the JSON must be ASCII
 		# birth => ($person->get_value('birth', 'date') // ''),
 		# death => ($person->get_value('death', 'date') // ''),
 		parents => []
@@ -15693,7 +15693,9 @@ sub individual_to_hash
 		if(my $death = dateofdeath($person)) {
 			$hash->{'death'} = $death;
 		}
-		my $bio = $all_bios{$xref};
+		# Entities, as the static site does, since it can contain wide characters.
+		# Done before the links are changed, so that their "&" isn't made "&amp;"
+		my $bio = wide_to_html({ string => $all_bios{$xref}, keep_hrefs => 1 });
 		# fullbio is full of static link refs, change to the dynamic site
 		$bio =~ s{href="([^"/]+)\.html"}{href="/cgi-bin/page.fcgi?page=people&entry=$1"}g;
 		$hash->{'bio'} = $bio;
