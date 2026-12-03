@@ -9,6 +9,7 @@ use autodie qw(:all);
 
 use Carp qw(croak);
 use Database::Join 0.011002;
+use File::Spec;
 use HTML::Entities ();
 use Params::Get;
 use Readonly;
@@ -22,9 +23,16 @@ our $VERSION = '0.01';
 Readonly::Scalar my $JOIN_COLUMN => 'person';
 Readonly::Scalar my $PEOPLE_KEY => 'entry';
 
+# The table's name, which is the start of its file's name in database_dir
+#	(military.csv, or military.sql after tosqlite, etc.)
+Readonly::Scalar my $TABLE => 'military';
+
 # Database::Abstraction's documented message when a table has no file.
 #	ged2site only writes military.csv when someone has a military record,
-#	so for many trees this is the normal case, not an error
+#	so for many trees this is the normal case, not an error.  html() looks for
+#	the file first, since Database::Abstraction logs this message as an error
+#	(which the live site e-mails) before it croaks; this catches what that
+#	check can't see, e.g. when no database_dir is given
 Readonly::Scalar my $NO_TABLE => qr/^Can't find a file called /;
 
 # Level 1 compares letters only, so neither accents nor case change the order
@@ -59,12 +67,18 @@ per person, sorted by name.
 Purpose: build the list of people with military records and render the page.
 
 Arguments: C<military> (a L<Web::VWF::Data::military>) and C<people> (a
-L<Web::VWF::Data::people>), as a hash or a hashref.  Other arguments, which
-C<page.fcgi> passes to every page, are ignored.
+L<Web::VWF::Data::people>), as a hash or a hashref, and optionally
+C<database_dir>, the directory the tables' files are in, which Web::VWF passes
+to every page.  When C<database_dir> is given and has no C<military.*> file,
+the military table isn't queried at all.  Other arguments are ignored.
 
 Returns: the HTML of the page, from L<Web::VWF::Display/html>.
 
 Side effects: reads both tables, through their caches.
+
+ged2site only writes C<military.csv> when someone has a military record.
+Database::Abstraction logs a missing file as an error before it croaks, and the
+live site e-mails errors, so the file is looked for first.
 
 When there is no C<military> argument, or no file behind it, or no record in it
 refers to someone in C<people>, the template is rendered without C<military>
@@ -88,6 +102,7 @@ and says that no one has a military record.
 	{
 		military => { type => 'object', can => 'selectall_arrayref', optional => 1 },
 		people => { type => 'object', can => [ 'selectall_arrayref', 'updated' ], optional => 1 },
+		database_dir => { type => 'string', optional => 1 },
 	}
 
 C<people> is required whenever C<military> is given.
@@ -129,6 +144,7 @@ where C<key> is the level 1 Unicode collation key of the decoded HTML.
 
 	if no military database: render the empty page
 	croak unless there is a people database
+	if database_dir is given and has no military.* file: render the empty page
 	rows := inner join of military.person to people.entry, or none if
 		military has no file
 	keep the first row for each person, as (person, title)
@@ -147,10 +163,42 @@ sub html {
 
 	my $people = $args->{'people'} or croak(__PACKAGE__, "::html: 'people' database not given");
 
+	# Don't let Database::Abstraction find out that there's no file: it would
+	#	log an error, which the live site e-mails, on every visit
+	return $self->SUPER::html() unless(_has_table($args->{'database_dir'}, $TABLE));
+
 	my $records = _people_with_records($military, $people);
 	return $self->SUPER::html() unless(scalar(@{$records}));
 
 	return $self->SUPER::html({ military => $records, updated => $people->updated() });
+}
+
+# Purpose:      Say whether a table has a file in the database directory, so
+#               that a tree with no military records doesn't query a table that
+#               isn't there.
+#
+# Entry:        $dir - the database directory, or undef if not known.
+#               $table - the table's name, e.g. 'military'.
+#
+# Exit:         1 if there is a file called $table.<anything> in $dir, or if
+#               $dir is undef or isn't a directory, since then we can't tell
+#               and the query must decide.  0 if there's no such file.
+#
+# Notes:        Any extension counts (.csv, .csv.gz, .sql, .psv, .xml, ...),
+#               since Database::Abstraction accepts all of those and tosqlite
+#               turns the CSV into .sql.  readdir is used rather than glob, so
+#               that a directory name with glob characters in it still works.
+sub _has_table
+{
+	my ($dir, $table) = @_;
+
+	return 1 unless(defined($dir) && -d $dir);
+
+	opendir(my $dh, $dir);
+	my $found = grep { /^\Q$table\E\./ && -r File::Spec->catfile($dir, $_) } readdir($dh);
+	closedir($dh);
+
+	return $found ? 1 : 0;
 }
 
 # Purpose:      Find the people who have military records, once each, in the

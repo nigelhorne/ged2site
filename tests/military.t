@@ -7,7 +7,9 @@
 #	with no name.
 #   Names must be sorted as text, not as HTML: "&Eacute;mile" goes with the Es.
 #   A tree with no military records has no military.csv, and the page must say
-#	that no one has a record instead of dying.
+#	that no one has a record instead of dying, without querying the table:
+#	Database::Abstraction logs a missing file as an error, which the live
+#	site e-mails.
 #   Only the person and title are given to the template, not the whole of
 #	their people.csv row.
 #   Languages other than English must find a template.
@@ -63,7 +65,7 @@ sub databases
 	write_csv($dir, 'military', [ 'entry', 'person', 'date', 'place', 'notes' ], @military) if(scalar(@military));
 
 	Database::Abstraction::init({ directory => $dir });
-	return (Web::VWF::Data::military->new(), Web::VWF::Data::people->new());
+	return (Web::VWF::Data::military->new(), Web::VWF::Data::people->new(), $dir);
 }
 
 my @records = (
@@ -126,6 +128,26 @@ subtest 'html' => sub {
 
 	$display->html({ military => (databases())[0], people => $people });
 	is_deeply($given[-1], [], 'no military.csv: the template is given nothing');
+
+	# With database_dir, the missing file is noticed before anything is queried,
+	#	so Database::Abstraction has nothing to log
+	{
+		my ($nomilitary, $nopeople, $nodir) = databases();
+		my $joins = 0;
+		no warnings 'redefine';
+		my $new = \&Database::Join::new;
+		local *Database::Join::new = sub { $joins++; goto &$new };
+		use warnings 'redefine';
+
+		$display->html({ military => $nomilitary, people => $nopeople, database_dir => $nodir });
+		is_deeply($given[-1], [], 'no military.csv in database_dir: the template is given nothing');
+		is($joins, 0, 'and the military table is not queried');
+
+		my ($withmilitary, $withpeople, $withdir) = databases(@records);
+		$display->html({ military => $withmilitary, people => $withpeople, database_dir => $withdir });
+		is(scalar(@{$given[-1]->[0]->{'military'}}), 4, 'military.csv in database_dir: the people are listed');
+		is($joins, 1, 'after querying the table');
+	}
 
 	$display->html({ people => $people });
 	is_deeply($given[-1], [], 'no military database: the template is given nothing');

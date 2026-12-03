@@ -13529,7 +13529,7 @@ sub is_alive
 #               for "bet ... and ..." is the later one, as wanted here.
 sub latest_year
 {
-	my $date = shift;
+	my $date = $_[0];
 
 	return if((!defined($date)) || ref($date) || ($date !~ /\d/));
 	return if($date =~ /^\s*(aft|after)\b/i);
