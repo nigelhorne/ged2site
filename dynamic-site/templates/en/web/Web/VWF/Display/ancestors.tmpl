@@ -66,6 +66,15 @@
 				box-shadow: 0 0 5px rgba(0,0,0,0.2);
 			}
 
+			/* Show at most 8 lines of a biography, with a scroll bar for the rest,
+			   so that a long one isn't clipped off the top of the page */
+			.tippy-box[data-theme~='lightgray'] .tippy-content {
+				line-height: 1.4;
+				max-height: calc(8 * 1.4em);
+				overflow-y: auto;
+				overscroll-behavior: contain;	/* don't scroll the page at the end of the bio */
+			}
+
 			/* The visible window onto the tree; the tree inside is moved and scaled with a CSS transform */
 			#tree-viewport {
 				position: relative;
@@ -234,7 +243,11 @@ function decodeHtmlEntities(text) {
 						interactive: true,
 						delay: [300, 0],
 						placement: 'top',
-						theme: 'lightgray'
+						theme: 'lightgray',
+						// Interactive tooltips go in the node's parent by default, which is inside
+						// the tree's viewport: the wheel would zoom the tree instead of scrolling
+						// a long biography, and the tooltip would be scaled with the tree
+						appendTo: () => document.body
 					});
 				}
 
