@@ -180,7 +180,9 @@
     }
 
     function convertToTreant(person) {
-      const nodeClass = person.death ? "blackNode" : "grayNode";
+      // Black for the dead, grey for the living.  "alive" comes from is_alive() in ged2site;
+      // don't use "death" here, as many dead people have no date of death
+      const nodeClass = person.alive ? "grayNode" : "blackNode";
       // const fullTitle = `${person.name} (b. ${person.birth || "?"}${person.death ? " – d. " + person.death : ""})`;
       const fullTitle = person.bio;
 

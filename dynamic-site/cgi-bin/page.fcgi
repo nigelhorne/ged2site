@@ -38,7 +38,6 @@ use warnings;
 use autodie qw(:all);
 
 use FindBin;
-
 use Web::VWF;
 
 Web::VWF->new({ directory => "$FindBin::Bin/../conf" })->run();

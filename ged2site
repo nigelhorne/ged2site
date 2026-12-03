@@ -13351,9 +13351,51 @@ sub must_predate
 	}
 }
 
-# Determine whether a person is likely to be alive based on various factors,
-# including records of death or burial, date of birth, past residence events,
-# and clues derived from their children’s and parent's records.
+# Purpose:      Decide whether a person may still be alive.  This is the one
+#               place where that's decided: everything that hides living
+#               people (their biographies, dates, maps, pictures, the "alive"
+#               column of people.csv, the colour of their box on the ancestors
+#               page via people.json) must use its return value, not test for
+#               a date of death.  Many dead people have no date of death.
+#
+# Entry:        person => a Gedcom::Individual (also accepted as the only
+#               positional argument, via Params::Get).  Dies if it's missing.
+#
+# Exit:         0 if the person is known or assumed to be dead, 1 otherwise.
+#               The tests are made in this order, and the first that matches
+#               decides:
+#                 1. A DEAT record (even one with no date or place), or a date
+#                    of death from dateofdeath()                  -> dead (0)
+#                 2. A BURI record                                -> dead (0)
+#                 3. A CREM record                                -> dead (0)
+#                 If there's no date of birth:
+#                 4. A residence (RESI, census, etc.) in 1900 or earlier
+#                                                                 -> dead (0)
+#                 5. A child born in 1900 or earlier              -> dead (0)
+#                 6. A parent (the father if there's one, otherwise the
+#                    mother) born in 1900 or earlier              -> dead (0)
+#                 7. Otherwise                                    -> alive (1)
+#                 If there is a date of birth:
+#                 8. Born more than ASSUME_NOT_LIVING (120) years before the
+#                    current year                                 -> dead (0)
+#                 9. Otherwise (including a date that can't be parsed)
+#                                                                 -> alive (1)
+#
+# Side Effects: complain() is called (a warning, under -w) when a person is
+#               assumed dead because of 4, 5 or 6, or when the date of birth
+#               can't be parsed.  Nothing is cached, so callers that ask about
+#               the same person several times get the warnings several times.
+#
+# Notes:        The default is "alive": when in doubt a person is hidden, which
+#               is the safe choice for privacy.  The -l option doesn't change
+#               the answer, callers test "$opts{'l'} || !is_alive(...)".
+#               The cut-off year of 1900 in tests 4-6 is fixed, not relative
+#               to the current year, so as the years pass it becomes more
+#               cautious.  Test 6 is the loosest: someone whose father was
+#               born in 1900 could have been born in the 1940s.
+#               print_person() dies with "BUG: ... marked as alive" if a person
+#               this calls alive has death or burial information, so any new
+#               evidence of death added there must be added here first.
 sub is_alive
 {
 	my $params = Params::Get::get_params('person', @_);
@@ -13364,9 +13406,11 @@ sub is_alive
 		die 'is_alive(): person parameter is required';
 	}
 
-	# Early exit for death or burial records
+	# Any record of a death, burial or cremation is proof, whether or not
+	#	it has a date: "1 DEAT Y" with no date is common
 	return 0 if($person->get_record('death') || dateofdeath($person));
 	return 0 if($person->get_record('burial'));
+	return 0 if($person->get_record('cremation'));
 
 	# Determine date of birth
 	my $dob = dateofbirth($person);
@@ -13411,15 +13455,17 @@ sub is_alive
 				}
 			}
 		}
-		return 1;	# Assume alive if no DOB or heuristic data
+		# No evidence either way, so err on the side of privacy
+		return 1;
 	}
 
-	# Check age based on year of birth
+	# Check age based on year of birth: a bare year needs no parsing
 	if(($dob =~ /^\d{3,4}$/) && ($dob < ($current_year - ASSUME_NOT_LIVING))) {
 		return 0;
 	}
 
-	# Just get the year
+	# Reduce dates such as "abt 1850" or "3 Mar 1850" to the year, which is
+	#	all that the test below needs
 	if($dob =~ /\s*(\d{3,4})$/i) {
 		$dob = $1;
 	}
@@ -13439,7 +13485,9 @@ sub is_alive
 		}
 	}
 
-	return 1;	# Default to alive if no conditions matched
+	# Born within the last ASSUME_NOT_LIVING years, or a date of birth we
+	#	can't make sense of: assume alive, again for privacy
+	return 1;
 }
 
 # Make sure that the directory an image is about to be written into exists
@@ -14222,7 +14270,7 @@ sub obituaries
 	}
 	delete $params{'first'} if((!defined($params{'first'})) || !length($params{'first'}));
 	# A wrong date of birth or death can give an age the schema rejects
-	delete $params{'age'} if(defined($params{'age'}) && (($params{'age'} < 0) || ($params{'age'} > 120)));
+	delete $params{'age'} if(defined($params{'age'}) && (($params{'age'} < 0) || ($params{'age'} > ASSUME_NOT_LIVING)));
 
 	my @obituaries = $obituaries->search(\%params);
 
@@ -15686,7 +15734,14 @@ sub individual_to_hash
 		parents => []
 	};
 
-	if(($opts{'l'} || !is_alive(person => $person)) && exists($all_bios{$xref})) {
+	# The ancestors page shows living and dead people differently. It must use
+	#	is_alive() to decide, not whether there's a date of death: many dead
+	#	people have no date of death (only a burial, a DEAT record with no
+	#	date, or a birth more than ASSUME_NOT_LIVING years ago)
+	my $is_alive = is_alive(person => $person);
+	$hash->{'alive'} = $is_alive ? JSON::MaybeXS::true() : JSON::MaybeXS::false();
+
+	if(($opts{'l'} || !$is_alive) && exists($all_bios{$xref})) {
 		if(my $birth = dateofbirth($person)) {
 			$hash->{'birth'} = $birth;
 		}
