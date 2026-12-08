@@ -7,14 +7,28 @@ use strict;
 
 use Web::VWF::Display;
 
+use Digest::SHA;
+use Encode;
 use File::Spec;
 use File::Slurp;
+use Readonly;
 use HTML::Entities;
 use Locale::Country::Multilingual { use_io_layer => 1 };
 use Locale::Language;
 use XML::Simple;
 
 use parent 'Web::VWF::Display';
+
+# Links to a state or town carry a hash of its name, not the name itself.
+#	Names are stored HTML encoded, so "St John's Wood" is
+#	"St John&#39;s Wood", and CGI::Info blocks any value containing ' or #
+#	as SQL injection.  A hash has neither, so the WAF stays as strict as it is
+Readonly::Scalar my $ID_LENGTH => 16;	# hex digits, 64 bits
+Readonly::Scalar my $ID_RE => qr/^[0-9a-f]{$ID_LENGTH}$/;
+
+# Plain names are still accepted, for links made before the hashes were used
+#	(e.g. bookmarks and search engines).  No quotes, as they'd be blocked anyway
+Readonly::Scalar my $NAME_RE => qr/^[\p{L}\s\-\.]+$/u;
 
 sub html {
 	my $self = shift;
@@ -25,8 +39,10 @@ sub html {
 	my $allow = {
 		# 'country' => qr/^[A-Z\s]+$/i,
 		'country' => qr/^[\p{L}\s\-\.'’]+$/u,
-		'state' => qr/^[A-Z\s]+$/i,
-		'town' => qr/^[A-Z\s]+$/i,
+		'state' => $NAME_RE,
+		'town' => $NAME_RE,
+		'state_id' => $ID_RE,
+		'town_id' => $ID_RE,
 		'entry' => qr/^[A-Za-z0-9_\-]+$/,
 		'page' => 'places',
 		'year' => qr/^\d{3,4}$/,
@@ -44,10 +60,13 @@ sub html {
 		delete $params{'lint_content'};
 		delete $params{'lang'};
 
+		# Turn the hashes back into the names they were made from
+		$self->_resolve_ids(\%params);
+
 		if($params{'country'} && $params{'state'} && $params{'town'} && $params{'entry'}) {
 			# Get a specific person
 			my $person = $self->_get_person(\%args, \%params);
-			return $self->SUPER::html({ country => $params{'country'}, state => $params{'state'}, town => $params{'town'}, person => $person, %params });
+			return $self->SUPER::html({ place_id => \&_place_id, country => $params{'country'}, state => $params{'state'}, town => $params{'town'}, person => $person, %params });
 		}
 		if($params{'country'} && $params{'state'} && $params{'town'}) {
 			# List the people in this town
@@ -59,7 +78,7 @@ sub html {
 			undef @people;
 			$params{'country'} = $orig_country;
 			# Add params because the country may have been changed
-			return $self->SUPER::html({ country => $orig_country, state => $params{'state'}, town => $params{'town'}, people => \%people, %params });
+			return $self->SUPER::html({ place_id => \&_place_id, country => $orig_country, state => $params{'state'}, town => $params{'town'}, people => \%people, %params });
 		}
 		if($params{'country'} && $params{'state'}) {
 			# List the towns in this counties/states/provinces
@@ -70,7 +89,7 @@ sub html {
 			@towns = sort grep { defined } @towns;
 			$params{'country'} = $orig_country;
 			# Add params because the country may have been changed
-			return $self->SUPER::html({ country => $params{'country'}, state => $params{'state'}, towns => \@towns, %params });
+			return $self->SUPER::html({ place_id => \&_place_id, country => $params{'country'}, state => $params{'state'}, towns => \@towns, %params });
 		}
 		if($params{'country'}) {
 			# List the counties/states/provinces in this country
@@ -110,14 +129,14 @@ sub html {
 			if((scalar(@states) == 0) || !defined($states[0])) {
 				# We don't have state information on any of the people
 				# in this country
-				return $self->SUPER::html({ country => $params{'country'}, people => $places->selectall_hashref(\%params) });
+				return $self->SUPER::html({ place_id => \&_place_id, country => $params{'country'}, people => $places->selectall_hashref(\%params) });
 			}
 			@states = sort @states;
 			# if(($params{'country'} eq 'United States') || ($params{'country'} eq 'Canada')) {
 				# @states = map { uc($_) } @states;
 			# }
 			# Add params because country may have been changed
-			return $self->SUPER::html({ country => $params{'country'}, states => \@states, %params });
+			return $self->SUPER::html({ place_id => \&_place_id, country => $params{'country'}, states => \@states, %params });
 		}
 
 		# List the countries
@@ -137,6 +156,75 @@ sub html {
 
 	# Locations database doesn't exist
 	return $self->SUPER::html();
+}
+
+# Purpose:      Make the id that links use for a state or town, so that the
+#               name, which may contain an HTML encoded quote, isn't in the URL.
+#
+# Entry:        $name - the state or town as stored in places.csv.
+#
+# Exit:         Returns $ID_LENGTH lower case hex digits, or undef for an
+#               undefined name.
+#
+# Side Effects: None.
+#
+# Notes:        Not a method, so that the template can call it as place_id(town).
+#               The name is encoded as UTF-8 first because sha1_hex() dies on wide
+#               characters.  Only names in the same country (and state) are
+#               compared, so 64 bits is ample to avoid collisions.
+sub _place_id
+{
+	my $name = shift;
+
+	return unless(defined($name));
+	return substr(Digest::SHA::sha1_hex(Encode::is_utf8($name) ? Encode::encode_utf8($name) : $name), 0, $ID_LENGTH);
+}
+
+# Purpose:      Replace state_id and town_id in the parameters with the state and
+#               town whose names they are hashes of.
+#
+# Entry:        $params - hashref of the validated CGI parameters.
+#               $self->{_places} must be set.
+#
+# Exit:         Returns $self.  An id that doesn't match a name is removed, so the
+#               page falls back to the list it would show without it.
+#
+# Side Effects: Changes %{$params}.
+#
+# Notes:        A town is only looked for within its state, and a state within its
+#               country, so the country must be translated to English before the
+#               query, as the database is in English.
+sub _resolve_ids
+{
+	my ($self, $params) = @_;
+
+	my $state_id = delete $params->{'state_id'};
+	my $town_id = delete $params->{'town_id'};
+
+	# Nothing to look up in without a country
+	return $self unless($params->{'country'} && ($state_id || $town_id));
+
+	my $country = $self->_normalize_country_to_english($params->{'country'});
+
+	if($state_id) {
+		my @states = $self->{_places}->state({ distinct => 1, country => $country });
+		my ($state) = grep { defined($_) && (_place_id($_) eq $state_id) } @states;
+		if(defined($state)) {
+			$params->{'state'} = $state;
+		} else {
+			# The town can't be found without its state
+			delete $params->{'state'};
+			return $self;
+		}
+	}
+	if($town_id && $params->{'state'}) {
+		my @towns = $self->{_places}->town({ distinct => 1, country => $country, state => $params->{'state'} });
+		my ($town) = grep { defined($_) && (_place_id($_) eq $town_id) } @towns;
+		if(defined($town)) {
+			$params->{'town'} = $town;
+		}
+	}
+	return $self;
 }
 
 # Helper: Get a hashref of the data for this person

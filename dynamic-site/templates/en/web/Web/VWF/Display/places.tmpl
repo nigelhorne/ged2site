@@ -94,7 +94,7 @@
 		-->
 		<h2>[% person.title | html_entity %]</h2>
 			<ul id="nav">
-				<li><a href="?page=places&amp;country=[%- country | uri %]&amp;[%- state | uri %]">Other Towns in [% state %], [% country %]</a></li>
+				<li><a href="?page=places&amp;country=[%- country | uri %]&amp;state_id=[%- place_id(state) %]">Other Towns in [% state %], [% country %]</a></li>
 				[% IF (country == 'USA') || (country == 'Australia') %]
 					<li><a href="?page=places&amp;country=[%- country | uri %]">Other States</a></li>
 				[% ELSIF country == 'Canada' %]
@@ -109,12 +109,12 @@
 		<ul id="nav">
 			[% FOREACH xref IN people.keys %]
 				<!--
-				<li><a href="?page=places&amp;entry=[%- xref | uri %]&amp;country=[%- country | uri %]&amp;state=[%- state | uri %]&amp;town=[%- town | uri %]">[% xref %]</a></li>
+				<li><a href="?page=places&amp;entry=[%- xref | uri %]&amp;country=[%- country | uri %]&amp;state_id=[%- place_id(state) %]&amp;town_id=[%- place_id(town) %]">[% xref %]</a></li>
 				-->
 				<!-- TODO - display the name -->
 				<li><a href="?page=people&amp;entry=[%- xref | uri %]">[% people.$xref %]</a></li>
 			[% END %]
-			<li><a href="?page=places&amp;country=[%- country | uri %]&amp;state=[%- state | uri %]">Other Towns in [% state %]</a></li>
+			<li><a href="?page=places&amp;country=[%- country | uri %]&amp;state_id=[%- place_id(state) %]">Other Towns in [% state %]</a></li>
 			[% IF (country == 'USA') || (country == 'Australia') %]
 				<li><a href="?page=places&amp;country=[%- country | uri %]">Other States</a></li>
 			[% ELSIF country == 'Canada' %]
@@ -143,7 +143,7 @@
 		</h2>
 		<ul id="nav">
 			[% FOREACH state IN states %]
-				<li><a href="?page=places&amp;state=[%- state | uri %]&amp;country=[% country | uri %]">[% FOREACH word IN state.lower.split(' ') %][% word.ucfirst %] [% END %]</a></li>
+				<li><a href="?page=places&amp;state_id=[%- place_id(state) %]&amp;country=[% country | uri %]">[% FOREACH word IN state.lower.split(' ') %][% word.ucfirst %] [% END %]</a></li>
 			[% END %]
 			<li><a href="?page=places">Other Countries</a></li>
 		</ul>
@@ -151,7 +151,7 @@
 		<h2>Choose a Town</h2>
 		<ul id="nav">
 			[% FOREACH town IN towns %]
-				<li><a href="?page=places&amp;town=[%- town | uri %]&amp;state=[%- state | uri %]&amp;country=[% country | uri %]">[% FOREACH word IN town.lower.split(' ') %][% word.ucfirst %] [% END %]</a></li>
+				<li><a href="?page=places&amp;town_id=[%- place_id(town) %]&amp;state_id=[%- place_id(state) %]&amp;country=[% country | uri %]">[% FOREACH word IN town.lower.split(' ') %][% word.ucfirst %] [% END %]</a></li>
 			[% END %]
 			[% IF (country == 'USA') || (country == 'Australia') %]
 				<li><a href="?page=places&amp;country=[%- country | uri %]">Other States</a></li>
