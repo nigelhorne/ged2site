@@ -45,10 +45,9 @@ print $out join("\n",
 ), "\n";
 close $out;
 # Use the SQL path, as the site does: the real places.csv is bigger than
-#	Database::Abstraction's max_slurp_size (16K).  Up to at least 0.57, its
-#	in-memory path uses only one of the criteria and returns only one row.
-#	Not 0, which is read with || and so means the default
-Database::Abstraction::init({ directory => $dir, max_slurp_size => 1 });
+#	Database::Abstraction's max_slurp_size (16K).  Up to 0.58, its
+#	in-memory path used only one of the criteria and returned only one row
+Database::Abstraction::init({ directory => $dir, max_slurp_size => 0 });
 my $places = Web::VWF::Data::places->new();
 
 my $id = \&Web::VWF::Display::places::_place_id;
