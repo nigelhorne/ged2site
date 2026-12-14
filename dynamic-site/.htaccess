@@ -1,0 +1,13 @@
+# Old links to the places page put the state or town name in the URL, as
+# "town=St%20John%26%2339%3Bs%20Wood" ("St John&#39;s Wood", because the names
+# in places.csv are HTML encoded).  CGI::Info's WAF blocks the "#" or "'" as SQL
+# injection, which sends an e-mail on every hit.  The site now links with
+# state_id/town_id, so these URLs only come from crawlers replaying stale links.
+# Answer them with 410 Gone before they reach page.fcgi, so that nothing is
+# logged and crawlers drop them.
+<IfModule mod_rewrite.c>
+	RewriteEngine On
+	RewriteCond %{QUERY_STRING} (^|&)page=places(&|$) [NC]
+	RewriteCond %{QUERY_STRING} (^|&)(town|state)=[^&]*(%26%23|%23|%27|') [NC]
+	RewriteRule ^cgi-bin/page\.fcgi$ - [G,L]
+</IfModule>
