@@ -26,11 +26,11 @@ jobs:
             pkginstall: pkg_add p5-LWP-Protocol-https luaexpat libxml p5-XML-LibXML
 
     steps:
-      - uses: actions/checkout@main
+      - uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a # main
         with:
           submodules: recursive
       - name: Test on ${{ matrix.os.name }}
-        uses: cross-platform-actions/action@master
+        uses: cross-platform-actions/action@502e7d8e2ea7c88d5d2d56f526afecdf38265d4e # master
         with:
           operating_system: ${{ matrix.os.name }}
           version: ${{ matrix.os.version }}
