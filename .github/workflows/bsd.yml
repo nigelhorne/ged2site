@@ -30,7 +30,7 @@ jobs:
         with:
           submodules: recursive
       - name: Test on ${{ matrix.os.name }}
-        uses: cross-platform-actions/action@502e7d8e2ea7c88d5d2d56f526afecdf38265d4e # master
+        uses: cross-platform-actions/action@bd35f645bc0f1f4a53000bb859115fbf1254bdb6 # master
         with:
           operating_system: ${{ matrix.os.name }}
           version: ${{ matrix.os.version }}
