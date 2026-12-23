@@ -657,7 +657,12 @@ my $loc_browser = LWP::UserAgent::Cached->new(
 	agent => basename($0),
 	keep_alive => 1,
 	timeout => 120,
-	nocache_if => sub { !$_[0]->is_success() },
+	# A reply cut off in transit still says 200, so check its length too
+	nocache_if => sub {
+		my $response = shift;
+		my $length = $response->header('Content-Length');
+		return !$response->is_success() || (defined($length) && (length($response->content()) < $length));
+	},
 	cachename_spec => {
 		_body => '',
 		_headers => []
