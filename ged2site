@@ -650,6 +650,22 @@ $cached_browser->env_proxy(1);
 $cached_browser->conn_cache->total_capacity(undef);
 $cached_browser->ssl_opts(verify_hostname => 1, SSL_ca_file => Mozilla::CA::SSL_ca_file());
 
+# For Chronicling America: loc.gov often takes more than 30 seconds to answer a search,
+#	and failures must not be cached or they're replayed on every run
+my $loc_browser = LWP::UserAgent::Cached->new(
+	cache_dir => $cachedir,
+	agent => basename($0),
+	keep_alive => 1,
+	timeout => 120,
+	nocache_if => sub { !$_[0]->is_success() },
+	cachename_spec => {
+		_body => '',
+		_headers => []
+	}
+);
+$loc_browser->env_proxy(1);
+$loc_browser->ssl_opts(verify_hostname => 1, SSL_ca_file => Mozilla::CA::SSL_ca_file());
+
 Lingua::Conjunction->separator_phrase(',');
 Lingua::Conjunction->penultimate(0);
 
@@ -2784,7 +2800,7 @@ sub print_person
 
 	if($opts{'w'}) {
 		if($firstname && $surname) {
-			my %chronicling_params = ( ua => $cached_browser );
+			my %chronicling_params = ( ua => $loc_browser );
 			if($dateofbirth && ($dateofbirth =~ /(\d{4})$/)) {
 				if($1 <= 1789) {
 					$chronicling_params{'date_of_birth'} = 1789;
