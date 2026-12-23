@@ -22,8 +22,9 @@ nytprof.out
 *.ged.index
 dynamic-site/visjs.html
 dynamic-site/timeline.xml
-dynamic-site/databases
-dynamic-site/img
+dynamic-site/databases/
+dynamic-site/img/
+dynamic-site/save_to/
 static-site/
 local/
 thumbs/
