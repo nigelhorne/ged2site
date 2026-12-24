@@ -41,6 +41,20 @@
 		<enabled>1</enabled>
 	</recaptcha>
 
+	<!--
+		Per-address throttle (Web::VWF::Allow and Web::VWF::Display each count
+		separately).  More than max_items requests in interval seconds is a 429
+		with Retry-After.  15 a minute is plenty for a person and stops a scanner.
+	-->
+	<throttle>
+		<max_items>15</max_items>
+		<interval>60</interval>
+	</throttle>
+	<!--
+		Countries whose visitors are refused.  Reviewed 2026-12-24: this is the
+		built-in list, written out so that it is a decision of the site's.
+	-->
+	<blacklist_countries>BY MD RU CN BR UY TR MA VE SA CY CO MX IN RS PK UA</blacklist_countries>
 	<security>
 		<rate_limiting>
 			<!--  Hard limit - block completely -->
@@ -52,7 +66,7 @@
 			<captcha_bypass_duration>300s</captcha_bypass_duration>
 		</rate_limiting>
 		<!-- CGI::IDS threshold -->
-		<ids_threshold>50</ids_threshold>
+		<ids_threshold>8</ids_threshold>
 		<csrf>
 			<!-- Generate CSRF token for forms -->
 			<enable>1</enable>
